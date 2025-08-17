@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>🎭 Anonymous Social — Mini Instagram</title>
+  <script src="https://unpkg.com/@supabase/supabase-js"></script>
+  <style>
+    :root{--bg:linear-gradient(120deg,#667eea,#764ba2,#f093fb);--card:#fff;--dark:#1a1a2e;--accent:#16213e}
+    body{font-family:Inter,Arial,sans-serif;margin:0;padding:18px;background:var(--bg);color:#111;min-height:100vh}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+    h1{margin:0;font-size:22px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,0.3)}
+    .wrap{max-width:800px;margin:0 auto}
+    .card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:0 8px 32px rgba(0,0,0,0.12);backdrop-filter:blur(10px)}
+    .feed{min-height:300px}
+    .post{border-radius:12px;overflow:hidden;position:relative}
+    .post img,.post video{width:100%;height:auto;display:block;border-radius:8px}
+    .meta{display:flex;justify-content:space-between;align-items:center;padding:12px 0}
+    .actions{display:flex;gap:12px}
+    button{cursor:pointer;padding:8px 16px;border-radius:12px;border:none;background:#f8f9fa;transition:all 0.2s;font-weight:500}
+    button:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,0.15)}
+    .primary{background:#667eea;color:#fff}
+    .danger{background:#ff4757;color:#fff}
+    input[type="text"],textarea,input[type="file"]{width:100%;padding:12px;border-radius:12px;border:1px solid #e1e8ed;font-size:14px}
+    .upload-area{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .anonymous-badge{background:linear-gradient(45deg,#667eea,#764ba2);color:#fff;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600}
+    .small{font-size:13px;color:#666}
+    .comments{padding:12px;border-top:1px solid #f0f0f0;background:#f8f9fa;border-radius:8px;margin-top:8px}
+    .comment{margin-bottom:8px;padding:8px;background:#fff;border-radius:8px}
+    .muted{color:#777;font-size:13px}
+    .stats{display:flex;gap:20px;padding:8px 0;color:#666;font-size:14px}
+    .mood-selector{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+    .mood{padding:4px 12px;border-radius:20px;border:2px solid #e1e8ed;cursor:pointer;transition:all 0.2s;font-size:12px}
+    .mood.selected{border-color:#667eea;background:#667eea;color:#fff}
+    .trending{background:linear-gradient(45deg,#ff9a9e,#fecfef);padding:12px;border-radius:12px;margin-bottom:16px}
+    .hashtag{color:#667eea;cursor:pointer;font-weight:600}
+    .top-bar{display:flex;align-items:center;gap:12px}
+    .online-count{background:rgba(255,255,255,0.2);padding:4px 12px;border-radius:20px;color:#fff;font-size:12px}
+    @media(max-width:768px){
+      .upload-area{flex-direction:column;align-items:stretch}
+      input[type="file"]{margin-bottom:8px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="top-bar">
+        <h1>🎭 Anonymous Social</h1>
+        <div class="online-count">👥 <span id="onlineCount">42</span> online</div>
+      </div>
+      <div class="small" style="color:#fff;opacity:0.8">Share anonymously • No judgments • Be yourself</div>
+    </header>
+
+    <!-- Trending Section -->
+    <div class="trending">
+      <strong>🔥 Trending Now</strong>
+      <div style="margin-top:8px">
+        <span class="hashtag" onclick="searchHashtag('confession')">#confession</span>
+        <span class="hashtag" onclick="searchHashtag('mood')">#mood</span>
+        <span class="hashtag" onclick="searchHashtag('thoughts')">#thoughts</span>
+        <span class="hashtag" onclick="searchHashtag('anonymous')">#anonymous</span>
+      </div>
+    </div>
+
+    <!-- Post Creation -->
+    <div class="card">
+      <strong>📝 Share Something Anonymous</strong>
+      <div class="upload-area" style="margin-top:12px">
+        <input type="file" id="fileInput" accept="image/*,video/*" placeholder="Choose image/video">
+        <textarea id="caption" placeholder="What's on your mind? Use #hashtags..." rows="3"></textarea>
+      </div>
+      
+      <div class="mood-selector">
+        <div class="small" style="margin-right:8px">Mood:</div>
+        <div class="mood" data-mood="😊">😊 Happy</div>
+        <div class="mood" data-mood="😢">😢 Sad</div>
+        <div class="mood" data-mood="😡">😡 Angry</div>
+        <div class="mood" data-mood="🤔">🤔 Thinking</div>
+        <div class="mood" data-mood="😴">😴 Tired</div>
+      </div>
+      
+      <div style="display:flex;gap:8px;align-items:center;margin-top:12px">
+        <button id="uploadBtn" class="primary">🚀 Post Anonymously</button>
+        <div class="anonymous-badge">You are: Anon<span id="anonId"></span></div>
+      </div>
+    </div>
+
+    <!-- Feed Stats -->
+    <div class="card">
+      <div class="stats">
+        <div>📊 <span id="totalPosts">0</span> anonymous posts</div>
+        <div>❤️ <span id="totalLikes">0</span> likes given</div>
+        <div>💬 <span id="totalComments">0</span> comments shared</div>
+      </div>
+    </div>
+
+    <!-- Feed -->
+    <div id="feed" class="feed"></div>
+
+    <!-- Footer -->
+    <div class="card small" style="text-align:center;margin-top:20px">
+      <strong>🎭 Anonymous Social</strong>
+      <p class="muted">Express yourself freely • No profiles • No followers • Just pure thoughts</p>
+      <button id="clearData" class="danger" style="font-size:12px">🗑️ Clear All My Data</button>
+    </div>
+
+
+  </div>
+
+<script>
+// ----------------- YOUR SUPABASE CONFIG -----------------
+const SUPABASE_URL = "https://zbjcxmthjfypyiesnpfh.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpiamN4bXRoamZ5cHlpZXNucGZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU0Mjg5MzgsImV4cCI6MjA3MTAwNDkzOH0.uUNuRQQkINHwwuJu7znUTivq0BdC3iK6IxPqOH1_mE0";
+
+const { createClient } = supabase;
+const supabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ----------------- ANONYMOUS USER SYSTEM -----------------
+let youId = localStorage.getItem('anon_you') || null;
+if(!youId){ 
+  youId = Math.floor(Math.random()*999999).toString().padStart(6, '0');
+  localStorage.setItem('anon_you', youId); 
+}
+document.getElementById('anonId').innerText = youId;
+
+let selectedMood = null;
+
+// ----------------- MOOD SELECTOR -----------------
+document.querySelectorAll('.mood').forEach(mood => {
+  mood.addEventListener('click', () => {
+    document.querySelectorAll('.mood').forEach(m => m.classList.remove('selected'));
+    mood.classList.add('selected');
+    selectedMood = mood.dataset.mood;
+  });
+});
+
+// ----------------- HASHTAG SEARCH -----------------
+function searchHashtag(tag) {
+  const posts = document.querySelectorAll('.post');
+  posts.forEach(post => {
+    const text = post.textContent.toLowerCase();
+    if (text.includes('#' + tag)) {
+      post.style.border = '2px solid #667eea';
+      setTimeout(() => post.style.border = 'none', 3000);
+    }
+  });
+}
+
+// ----------------- DEMO CONTENT SEEDING -----------------
+async function seedDemoIfEmpty(){
+  try {
+    const { data } = await supabaseClient.from('posts').select('id').limit(1);
+    if(data && data.length > 0) return;
+
+    const demoMoods = ['😊', '😢', '🤔', '😴', '😡'];
+    const demoCaptions = [
+      'Feeling grateful today #mood #thoughts',
+      'Anyone else having trouble sleeping? #insomnia #anonymous',
+      'Just wanted to share this beautiful sunset #nature #peaceful',
+      'Confession: I still watch cartoons as an adult #confession #nostalgia',
+      'Having a rough day but staying positive #motivation #strength',
+      'Does anyone else feel like they are just pretending to be an adult? #thoughts #life',
+      'Random shower thought: why do we say after dark when its after light? #showerthoughts',
+      'Missing someone I shouldnt be missing #feelings #anonymous'
+    ];
+
+    const demo = [];
+    for(let i=1; i<=8; i++){
+      const randomMood = demoMoods[Math.floor(Math.random() * demoMoods.length)];
+      const randomCaption = demoCaptions[i-1] || `Anonymous thought #${i} #thoughts`;
+      demo.push({ 
+        user_id: Math.floor(Math.random()*999999).toString().padStart(6, '0'),
+        content_url: `https://picsum.photos/600/400?random=${i}`, 
+        caption: randomCaption,
+        mood: randomMood
+      });
+    }
+    
+    const { error } = await supabaseClient.from('posts').insert(demo);
+    if(error) console.log('Demo seeding error:', error);
+  } catch(err) {
+    console.log('Seeding failed - tables may not exist yet:', err.message);
+  }
+}
+
+// ----------------- Upload Post -----------------
+document.getElementById('uploadBtn').addEventListener('click', uploadPost);
+async function uploadPost(){
+  try {
+    const file = document.getElementById('fileInput').files[0];
+    const caption = document.getElementById('caption').value || '';
+    
+    let contentUrl = '';
+    
+    if(file) {
+      const ext = file.name.split('.').pop();
+      const path = `anon_${youId}/${Date.now()}.${ext}`;
+      
+      const { data, error } = await supabaseClient.storage
+        .from('posts')
+        .upload(path, file, {cacheControl: '3600', upsert: false});
+      
+      if(error) return alert('Upload error: ' + error.message);
+      
+      const { data: publicData } = supabaseClient.storage.from('posts').getPublicUrl(path);
+      contentUrl = publicData.publicUrl;
+    } else if(!caption.trim()) {
+      return alert('Write something or select a file to share!');
+    }
+
+    const { error } = await supabaseClient.from('posts').insert({ 
+      user_id: youId, 
+      content_url: contentUrl,
+      caption: caption,
+      mood: selectedMood
+    });
+    
+    if(error) return alert('Post error: ' + error.message);
+    
+    document.getElementById('fileInput').value = '';
+    document.getElementById('caption').value = '';
+    document.querySelectorAll('.mood').forEach(m => m.classList.remove('selected'));
+    selectedMood = null;
+    
+    loadFeed();
+  } catch(err) {
+    alert('Error: ' + err.message);
+  }
+}
+
+// ----------------- Load Feed -----------------
+async function loadFeed(){
+  try {
+    await seedDemoIfEmpty();
+    
+    const { data: posts, error } = await supabaseClient
+      .from('posts')
+      .select('*')
+      .order('created_at', { ascending: false });
+    
+    if(error) {
+      document.getElementById('feed').innerHTML = `
+        <div class="card">
+          <h3>⚠️ Database Setup Required</h3>
+          <p>Please run the SQL commands below to create the required tables.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const feed = document.getElementById('feed');
+    feed.innerHTML = '';
+
+    let totalPosts = 0, totalLikes = 0, totalComments = 0;
+
+    for(const post of posts || []){
+      totalPosts++;
+      
+      const postEl = document.createElement('div');
+      postEl.className = 'card post';
+
+      // Check if user has liked this post
+      const { data: userLike } = await supabaseClient
+        .from('likes')
+        .select('*')
+        .eq('user_id', youId)
+        .eq('post_id', post.id)
+        .limit(1);
+      
+      const hasLiked = userLike && userLike.length > 0;
+
+      const { count: likesCount } = await supabaseClient
+        .from('likes')
+        .select('*', { count: 'exact', head: true })
+        .eq('post_id', post.id);
+      
+      const { data: comments } = await supabaseClient
+        .from('comments')
+        .select('*')
+        .eq('post_id', post.id)
+        .order('created_at', { ascending: true });
+      
+      totalLikes += likesCount || 0;
+      totalComments += comments?.length || 0;
+
+      const isVideo = post.content_url && /\.(mp4|webm|ogg)(\?|$)/i.test(post.content_url);
+      const media = post.content_url ? 
+        (isVideo ? `<video controls src="${post.content_url}" style="margin-bottom:12px"></video>` : 
+         `<img src="${post.content_url}" alt="anonymous post" style="margin-bottom:12px">`) : '';
+
+      const timeAgo = getTimeAgo(new Date(post.created_at));
+      const isOwnPost = post.user_id === youId;
+
+      postEl.innerHTML = `
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+          <div style="width:40px;height:40px;border-radius:50%;background:linear-gradient(45deg,#667eea,#764ba2);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:bold">
+            ${post.mood || '🎭'}
+          </div>
+          <div>
+            <div style="font-weight:600">Anon${post.user_id}</div>
+            <div class="small muted">${timeAgo}</div>
+          </div>
+          ${isOwnPost ? `<div style="margin-left:auto"><span class="anonymous-badge">Your post</span></div>` : ''}
+        </div>
+        
+        <div style="font-size:16px;line-height:1.5;margin-bottom:12px">${formatCaption(post.caption||'')}</div>
+        ${media}
+        
+        <div class="meta">
+          <div class="actions">
+            <button onclick="likePost('${post.id}')" style="background:${hasLiked?'#ff6b6b':'#f8f9fa'};color:${hasLiked?'#fff':'#333'}">
+              ${hasLiked?'❤️':'🤍'} <span id="l_${post.id}">${likesCount||0}</span>
+            </button>
+            <button onclick="toggleComments('${post.id}')">💬 ${comments?.length||0}</button>
+            <button onclick="sharePost('${post.id}')">🔗 Share</button>
+          </div>
+          ${isOwnPost ? `<button onclick="deletePost('${post.id}')" class="danger" style="font-size:12px">🗑️</button>` : ''}
+        </div>
+        
+        <div class="comments" id="cm_${post.id}" style="display:none">
+          <div id="cm_list_${post.id}">
+            ${comments?.map(c=>`
+              <div class="comment">
+                <strong>Anon${c.user_id}:</strong> ${c.text}
+                <div class="small muted">${getTimeAgo(new Date(c.created_at))}</div>
+              </div>
+            `).join('') || ''}
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <input type="text" id="inp_${post.id}" placeholder="Share your anonymous thoughts...">
+            <button onclick="addComment('${post.id}')" class="primary">Send</button>
+          </div>
+        </div>
+      `;
+
+      feed.appendChild(postEl);
+    }
+
+    // Update stats
+    document.getElementById('totalPosts').innerText = totalPosts;
+    document.getElementById('totalLikes').innerText = totalLikes;
+    document.getElementById('totalComments').innerText = totalComments;
+    document.getElementById('onlineCount').innerText = Math.floor(Math.random() * 50) + 20;
+  
+  } catch(err) {
+    console.error('Load feed error:', err);
+  }
+}
+
+// ----------------- Helper Functions -----------------
+function formatCaption(text) {
+  return text.replace(/#(\w+)/g, '<span class="hashtag">#$1</span>');
+}
+
+function getTimeAgo(date) {
+  const now = new Date();
+  const diff = now - date;
+  const minutes = Math.floor(diff / 60000);
+  const hours = Math.floor(diff / 3600000);
+  const days = Math.floor(diff / 86400000);
+  
+  if (days > 0) return `${days}d ago`;
+  if (hours > 0) return `${hours}h ago`;
+  if (minutes > 0) return `${minutes}m ago`;
+  return 'Just now';
+}
+
+async function likePost(postId){
+  try {
+    // Check if already liked
+    const { data: existing } = await supabaseClient
+      .from('likes')
+      .select('*')
+      .eq('user_id', youId)
+      .eq('post_id', postId);
+    
+    if(existing && existing.length > 0) {
+      // Unlike
+      await supabaseClient.from('likes').delete().eq('user_id', youId).eq('post_id', postId);
+    } else {
+      // Like
+      await supabaseClient.from('likes').insert({ user_id: youId, post_id: postId });
+    }
+    
+    loadFeed();
+  } catch(err) {
+    console.error('Like error:', err);
+  }
+}
+
+function toggleComments(postId){
+  const el = document.getElementById('cm_'+postId);
+  if(el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+async function addComment(postId){
+  try {
+    const inp = document.getElementById('inp_'+postId);
+    if(!inp?.value?.trim()) return;
+    
+    await supabaseClient.from('comments').insert({ 
+      user_id: youId, 
+      post_id: postId, 
+      text: inp.value 
+    });
+    
+    inp.value = '';
+    loadFeed();
+  } catch(err) {
+    console.error('Comment error:', err);
+  }
+}
+
+async function deletePost(postId){
+  try {
+    if(!confirm('Delete this anonymous post forever?')) return;
+    await supabaseClient.from('posts').delete().eq('id', postId);
+    loadFeed();
+  } catch(err) {
+    console.error('Delete error:', err);
+  }
+}
+
+function sharePost(postId) {
+  if (navigator.share) {
+    navigator.share({
+      title: 'Anonymous Post',
+      text: 'Check out this anonymous post!',
+      url: window.location.href
+    });
+  } else {
+    navigator.clipboard.writeText(window.location.href).then(() => {
+      alert('Link copied to clipboard!');
+    });
+  }
+}
+
+// Clear all user data
+document.getElementById('clearData').addEventListener('click', async () => {
+  if(confirm('This will delete all your posts and clear your anonymous ID. Continue?')) {
+    try {
+      // Delete user's posts, comments, and likes from database
+      await supabaseClient.from('posts').delete().eq('user_id', youId);
+      await supabaseClient.from('comments').delete().eq('user_id', youId);
+      await supabaseClient.from('likes').delete().eq('user_id', youId);
+      
+      // Clear local storage
+      localStorage.clear();
+      location.reload();
+    } catch(err) {
+      console.error('Clear data error:', err);
+      localStorage.clear();
+      location.reload();
+    }
+  }
+});
+
+// ----------------- Initialize App -----------------
+async function init(){
+  await loadFeed();
+}
+
+init();
+
+// Auto-refresh feed every 30 seconds
+setInterval(loadFeed, 30000);
+</script>
+</body>
+</html>
